@@ -116,13 +116,13 @@ h1{font:700 26px/1.2 var(--f-num);letter-spacing:.01em;display:flex;flex-wrap:wr
 
 .notice{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:10px 14px;border-radius:10px;background:var(--surface);border:1px dashed var(--ink-3);font-size:13px;color:var(--ink-2)}
 
-.card{background:var(--surface);border-radius:16px;box-shadow:var(--shadow);padding:16px;min-width:0}
-.top{display:grid;gap:18px;align-items:start;grid-template-columns:minmax(0,1fr)}
-@container (min-width:620px){.top{grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr)}}
-
-#chartWrap{width:100%}
-.chart{position:relative;margin:0 auto}
+#chartWrap{width:100%;position:relative;overflow:hidden;border-radius:12px}
+.chart{position:relative;margin:0 auto;transform-origin:center center;will-change:transform}
 .chart svg{display:block;max-width:100%;touch-action:pan-y}
+.zoom-bar{position:absolute;top:4px;right:4px;z-index:10;display:flex;gap:4px;background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(4px);padding:4px;border-radius:10px;border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+.zoom-bar button{width:30px;height:30px;border:1px solid var(--line);border-radius:7px;background:var(--surface);font:700 15px/1 var(--f-num);color:var(--ink-2);display:grid;place-items:center;padding:0}
+.zoom-bar button:hover{border-color:var(--accent);color:var(--accent)}
+.zoom-bar button.z-rst{width:auto;padding:0 8px;font-size:11px;font-family:var(--f-body)}
 .track{cursor:copy}
 .arc{cursor:grab;touch-action:none;stroke:var(--surface);stroke-width:2;transition:filter .15s}
 .arc:active{cursor:grabbing}
@@ -265,12 +265,17 @@ button.cont:hover{background:color-mix(in srgb,var(--c) 18%,var(--surface))}
     <div class="top">
       <section class="card" aria-label="24時間メーター">
         <div id="chartWrap">
+          <div class="zoom-bar" aria-label="グラフ拡大操作">
+            <button type="button" id="zOut" aria-label="縮小">－</button>
+            <button type="button" id="zIn" aria-label="拡大">＋</button>
+            <button type="button" id="zRst" class="z-rst" hidden>100%</button>
+          </div>
           <div class="chart" id="chartBox">
             <svg id="chart" role="group" aria-label="24時間の予定メーター"></svg>
             <div class="center" id="center"></div>
           </div>
         </div>
-        <p class="sub hint">円弧をドラッグで移動、両端の丸をドラッグで長さを変更(15分刻み)</p>
+        <p class="sub hint">円弧をドラッグで移動、両端の丸をドラッグで長さを変更(15分刻み)／2本指・右上ボタンで拡大</p>
       </section>
 
       <section class="card" aria-label="予定の一覧">
@@ -1127,6 +1132,24 @@ function ptMin(svg,ev){
   var x=(ev.clientX-rect.left)/sc-geo.cx,y=(ev.clientY-rect.top)/sc-geo.cy;
   var ang=Math.atan2(x,-y)*180/Math.PI;if(ang<0)ang+=360;return ang*4;
 }
+var ZM={s:1,x:0,y:0,pts:{},pinchD:0,pinchS:1,pinchMid:null,panLast:null};
+function applyZoom(){
+  var box=$('#chartBox'),rst=$('#zRst');
+  if(!box)return;
+  if(ZM.s<=1.01){ZM.s=1;ZM.x=0;ZM.y=0;}
+  var maxOff=geo?(geo.cw*(ZM.s-1))/2+40:200;
+  ZM.x=Math.max(-maxOff,Math.min(maxOff,ZM.x));
+  ZM.y=Math.max(-maxOff,Math.min(maxOff,ZM.y));
+  box.style.transform=ZM.s===1?'':'translate('+ZM.x.toFixed(1)+'px,'+ZM.y.toFixed(1)+'px) scale('+ZM.s.toFixed(3)+')';
+  if(rst){
+    rst.hidden=(ZM.s===1&&ZM.x===0&&ZM.y===0);
+    rst.textContent=Math.round(ZM.s*100)+'%';
+  }
+}
+function setZoom(ns){
+  ZM.s=Math.max(1,Math.min(3.2,ns));
+  applyZoom();
+}
 function schedChart(){if(rafChart)return;rafChart=requestAnimationFrame(function(){rafChart=0;renderChart();});}
 function arcOrig(id){
   if(ED.open&&ED.draft&&id===ED.draft.id){var pe=previewEntry();return pe?{s:pe.s,d:pe.d}:null;}
@@ -1150,8 +1173,56 @@ function finishArc(svg,ev,cancel){
   if(changed)toast('重なった予定の時間を調整しました');
 }
 function wireChart(){
-  var svg=$('#chart');
+  var svg=$('#chart'),wrap=$('#chartWrap');
+  $('#zIn').addEventListener('click',function(){setZoom(ZM.s+0.4);});
+  $('#zOut').addEventListener('click',function(){setZoom(ZM.s-0.4);});
+  $('#zRst').addEventListener('click',function(){ZM.s=1;ZM.x=0;ZM.y=0;applyZoom();});
+  wrap.addEventListener('touchstart',function(ev){
+    if(ev.touches.length>=2){
+      if(ARC){ARC=null;DRAGP=null;renderChart();}
+      if(drag){drag=null;renderChart();}
+      var t0=ev.touches[0],t1=ev.touches[1];
+      ZM.pinchD=Math.hypot(t1.clientX-t0.clientX,t1.clientY-t0.clientY)||1;
+      ZM.pinchS=ZM.s;
+      ZM.pinchMid={x:(t0.clientX+t1.clientX)/2,y:(t0.clientY+t1.clientY)/2};
+      ev.preventDefault();
+    }else if(ev.touches.length===1&&ZM.s>1){
+      var tg=ev.target;
+      if(!tg.closest||(!tg.closest('.arc')&&!tg.closest('.hdl')&&!tg.closest('.lbl')&&!tg.closest('.zoom-bar'))){
+        ZM.panLast={x:ev.touches[0].clientX,y:ev.touches[0].clientY};
+      }
+    }
+  },{passive:false});
+  wrap.addEventListener('touchmove',function(ev){
+    if(ev.touches.length>=2){
+      ev.preventDefault();
+      var t0=ev.touches[0],t1=ev.touches[1];
+      var d=Math.hypot(t1.clientX-t0.clientX,t1.clientY-t0.clientY)||1;
+      var mid={x:(t0.clientX+t1.clientX)/2,y:(t0.clientY+t1.clientY)/2};
+      if(ZM.pinchD>0){
+        ZM.s=Math.max(1,Math.min(3.2,ZM.pinchS*(d/ZM.pinchD)));
+      }
+      if(ZM.pinchMid){
+        ZM.x+=mid.x-ZM.pinchMid.x;
+        ZM.y+=mid.y-ZM.pinchMid.y;
+      }
+      ZM.pinchMid=mid;
+      applyZoom();
+    }else if(ev.touches.length===1&&ZM.panLast&&ZM.s>1){
+      ev.preventDefault();
+      var t=ev.touches[0];
+      ZM.x+=t.clientX-ZM.panLast.x;
+      ZM.y+=t.clientY-ZM.panLast.y;
+      ZM.panLast={x:t.clientX,y:t.clientY};
+      applyZoom();
+    }
+  },{passive:false});
+  wrap.addEventListener('touchend',function(ev){
+    if(ev.touches.length<2){ZM.pinchD=0;ZM.pinchMid=null;}
+    if(ev.touches.length===0){ZM.panLast=null;}
+  });
   svg.addEventListener('pointerdown',function(ev){
+    if(Object.keys(ZM.pts).length>0||ev.isPrimary===false)return;
     if(!ev.target.closest||ev.target.closest('.lbl'))return;
     var hd=ev.target.closest('.hdl'),arc=hd?null:ev.target.closest('.arc');
     if(!hd&&!arc)return;
