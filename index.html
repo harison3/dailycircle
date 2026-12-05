@@ -104,7 +104,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 
 /* ===== Layout ===== */
 .app {
-  max-width: 1180px;
+  max-width: 1400px;
   margin: 0 auto;
   padding: 16px 16px 40px;
 }
@@ -209,7 +209,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 /* ===== Main Grid ===== */
 .grid {
   display: grid;
-  grid-template-columns: minmax(320px, 1.05fr) minmax(300px, .95fr);
+  grid-template-columns: minmax(360px, 1.05fr) minmax(320px, .95fr);
   gap: 16px;
   align-items: start;
 }
@@ -416,10 +416,10 @@ svg#clock {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px 14px;
 }
-@media (max-width: 1024px) {
+@media (max-width: 960px) {
   .slot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (max-width: 560px) {
+@media (max-width: 540px) {
   .slot-grid { grid-template-columns: 1fr; }
 }
 .slot-col {
@@ -660,7 +660,7 @@ svg#clock {
   <header class="topbar">
     <div class="brand">
       <h1>DailyCircle <span class="sub-brand">~NICHIRIN~</span></h1>
-      <span class="ver-badge" id="verBadge">v1.6.0</span>
+      <span class="ver-badge" id="verBadge">v1.6.1</span>
       <div class="status" id="statusBadge" title="保存先ステータス">
         <span class="status-dot"></span>
         <span id="statusText">読み込み中...</span>
@@ -821,7 +821,7 @@ svg#clock {
 (function () {
   'use strict';
 
-  var VERSION = '1.6.0';
+  var VERSION = '1.6.1';
   var GOOGLE_CLIENT_ID = '541909363698-qomn2d23n3fhdls6pd9ojk8pcumkujl2.apps.googleusercontent.com';
   var DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
   var DRIVE_FILE_NAME = 'DailyCircle-sync.json';
